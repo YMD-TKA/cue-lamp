@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>キューランプ URL版</title>
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #131419;
+        --panel: #1e1f26;
+        --ink: #f2f3f5;
+        --ink-sub: #a6abb5;
+        --line: #33353f;
+        --housing: #0a0b0e;
+        --housing-line: #26272e;
+        --btn-face: #26272e;
+        --btn-edge: #0b0c0f;
+        --accent: #5b8cff;
+        --ok: #34c172;
+        --warn: #eda33a;
+        --bad: #ef5350;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #08090b;
+          --panel: #14151a;
+          --line: #2b2c34;
+          --housing: #050506;
+          --housing-line: #222329;
+          --btn-face: #202128;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+        -webkit-text-size-adjust: 100%;
+        touch-action: manipulation;
+      }
+      main {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+      }
+
+      /* ---------- role tabs ---------- */
+      .roles {
+        display: flex;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 4px;
+        gap: 4px;
+      }
+      .roles button {
+        flex: 1;
+        min-height: 48px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--ink-sub);
+        font-size: 1.05rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .roles button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+
+      /* ---------- room bar ---------- */
+      .roombar {
+        margin-top: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+      .roombar .label { font-size: .8rem; color: var(--ink-sub); font-weight: 700; letter-spacing: .04em; }
+      .room-summary {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        cursor: pointer;
+        list-style: none;
+      }
+      .room-summary::-webkit-details-marker { display: none; }
+      .room-summary::after { content: "▾"; color: var(--ink-sub); font-size: 1rem; }
+      details.roombar[open] .room-summary::after { content: "▴"; }
+      .room-summary .label { flex: none; }
+      .room-code {
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 1.55rem;
+        font-weight: 800;
+        letter-spacing: .16em;
+      }
+      .mini-status { margin-left: auto; font-size: .85rem; font-weight: 700; text-align: right; }
+      .mini-status.ok { color: var(--ok); }
+      .mini-status.wait { color: var(--warn); }
+      .mini-status.err { color: var(--bad); }
+      .room-body { padding-top: 10px; border-top: 1px solid var(--line); margin-top: 8px; }
+      .code-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+      .small-btn {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+        border-bottom: 3px solid var(--btn-edge);
+        background: var(--btn-face);
+        color: var(--ink);
+        font-size: .9rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .small-btn:active { transform: translateY(2px); border-bottom-width: 1px; }
+      .small-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .conn-status { margin-top: 8px; font-size: .92rem; font-weight: 700; }
+      .conn-status.ok { color: var(--ok); }
+      .conn-status.wait { color: var(--warn); }
+      .conn-status.err { color: var(--bad); }
+      .room-note { margin-top: 6px; font-size: .82rem; color: var(--ink-sub); line-height: 1.55; }
+      .join-row { display: flex; gap: 10px; margin-top: 6px; }
+      .join-row input {
+        flex: 1;
+        min-width: 0;
+        min-height: 48px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        padding: 0 12px;
+      }
+      .join-row .small-btn { min-height: 48px; }
+
+      /* ---------- lamp ---------- */
+      .lamp {
+        margin-top: 16px;
+        background: var(--housing);
+        border: 1px solid var(--housing-line);
+        border-radius: 20px;
+        min-height: 240px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 28px 16px;
+        text-align: center;
+        user-select: none;
+        -webkit-user-select: none;
+        transition: background-color .15s ease;
+      }
+      .lamp .state-word {
+        font-size: clamp(3.2rem, 17vw, 5.6rem);
+        font-weight: 900;
+        letter-spacing: .06em;
+        line-height: 1.05;
+        color: #565a64;
+      }
+      .lamp .sub {
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: #9aa0ab;
+        min-height: 1.4em;
+        line-height: 1.45;
+      }
+      .lamp .countdown {
+        font-size: 1.3rem;
+        font-weight: 800;
+        color: #ffd166;
+        min-height: 1.4em;
+        font-variant-numeric: tabular-nums;
+      }
+      .lamp.is-standby { background: #e60012; box-shadow: 0 0 56px rgba(255, 30, 50, .55), inset 0 0 44px rgba(255, 255, 255, .14); }
+      .lamp.is-standby .state-word { color: #ffffff; text-shadow: 0 2px 14px rgba(70, 0, 10, .45); animation: blink 1s steps(2, start) infinite; }
+      .lamp.is-standby .sub { color: #ffeded; }
+      .lamp.is-standby .countdown { color: #ffffff; }
+      .lamp.is-go { background: #00b832; box-shadow: 0 0 56px rgba(0, 230, 90, .5), inset 0 0 44px rgba(255, 255, 255, .14); }
+      .lamp.is-go .state-word { color: #ffffff; text-shadow: 0 2px 14px rgba(0, 70, 20, .45); }
+      .lamp.is-go .sub { color: #eaffef; }
+      .lamp.is-go .countdown { color: #ffffff; }
+      .lamp.tappable { cursor: pointer; }
+      .lamp.tappable.is-standby { outline: 3px solid rgba(255, 255, 255, .75); outline-offset: -3px; }
+      @keyframes blink { 50% { opacity: .25; } }
+      @media (prefers-reduced-motion: reduce) {
+        .lamp.is-standby .state-word { animation: none; }
+      }
+
+      /* ---------- sender controls ---------- */
+      .controls { margin-top: 48px; display: flex; flex-direction: column; align-items: center; }
+      .cue-btn {
+        width: 100%;
+        max-width: 280px;
+        height: 96px;
+        border-radius: 16px;
+        border: 0;
+        font-size: 1.7rem;
+        font-weight: 900;
+        letter-spacing: .08em;
+        color: #fff;
+        cursor: pointer;
+        box-shadow: 0 10px 22px rgba(0,0,0,.28);
+      }
+      .cue-btn.to-standby { background: #f5001e; border-bottom: 7px solid #b00014; }
+      .cue-btn.to-go { background: #00c93f; border-bottom: 7px solid #009126; }
+      .cue-btn:active:not(:disabled) { transform: translateY(4px); border-bottom-width: 3px; box-shadow: 0 4px 10px rgba(0,0,0,.28); }
+      .cue-btn:disabled { background: #00c93f; border-bottom: 7px solid #009126; opacity: .55; cursor: default; box-shadow: none; }
+      .reset-btn {
+        margin-top: 48px;
+        width: 100%;
+        max-width: 280px;
+        height: 52px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        border-bottom: 5px solid var(--btn-edge);
+        background: var(--btn-face);
+        color: var(--ink);
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: .1em;
+        cursor: pointer;
+        box-shadow: 0 6px 14px rgba(0,0,0,.16);
+      }
+      .reset-btn:active:not(:disabled) { transform: translateY(3px); border-bottom-width: 2px; }
+      .reset-btn:disabled { opacity: .4; cursor: default; box-shadow: none; }
+
+      /* ---------- settings (collapsed) ---------- */
+      details.settings {
+        margin-top: 40px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      details.settings summary {
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        font-weight: 700;
+        font-size: .98rem;
+        cursor: pointer;
+        list-style: none;
+      }
+      details.settings summary::-webkit-details-marker { display: none; }
+      details.settings summary::after { content: "▾"; margin-left: auto; color: var(--ink-sub); }
+      details.settings[open ] summary::after { content: "▴"; }
+      .settings-body { padding: 4px 16px 16px; }
+      .settings-body label { display: block; font-size: .88rem; font-weight: 700; color: var(--ink-sub); margin-bottom: 6px; }
+      .settings-body select {
+        width: 100%;
+        min-height: 48px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--bg);
+        color: var(--ink);
+        font-size: 1rem;
+        font-weight: 700;
+        padding: 0 12px;
+      }
+      .settings-note { margin-top: 10px; font-size: .82rem; color: var(--ink-sub); line-height: 1.55; }
+
+      .receiver-hint {
+        margin-top: 48px;
+        text-align: center;
+        font-size: .95rem;
+        color: var(--ink-sub);
+        line-height: 1.6;
+      }
+      .foot-note { margin-top: 28px; font-size: .8rem; color: var(--ink-sub); line-height: 1.6; text-align: center; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <!-- Role switch -->
+      <div class="roles" role="group" aria-label="役割の切り替え">
+        <button type="button" id="role-sender" aria-pressed="true">送信側</button>
+        <button type="button" id="role-receiver" aria-pressed="false">受信側</button>
+      </div>
+
+      <!-- Sender room bar (collapsed: only the room code shows during the show) -->
+      <details class="roombar" id="roombar-sender">
+        <summary class="room-summary" aria-label="部屋コードの詳細を開く">
+          <span class="label">部屋コード</span>
+          <span class="room-code" id="room-code">------</span>
+          <span class="mini-status wait" id="sender-mini">接続中…</span>
+        </summary>
+        <div class="room-body">
+          <div class="code-row">
+            <button type="button" class="small-btn" id="copy-code">コードをコピー</button>
+            <button type="button" class="small-btn" id="copy-suffix">リンク末尾をコピー</button>
+            <button type="button" class="small-btn" id="new-room">新しい部屋</button>
+          </div>
+          <div class="conn-status wait" id="sender-status">中継サーバーに接続中…</div>
+          <p class="room-note">相手への渡し方（アカウント不要）：<br>1. このページのリンクをLINEなどで相手に送る<br>2. リンクの末尾に <b>#room=部屋コード</b> を付けて送ると、相手が開いた時点で自動で入室します。「リンク末尾をコピー」で末尾だけコピーできます。<br>末尾を付けなくても、相手が「受信側」で部屋コードを入力すれば入れます。</p>
+        </div>
+      </details>
+
+      <!-- Receiver room bar (collapsed: only the room code shows during the show) -->
+      <details class="roombar" id="roombar-receiver" open hidden>
+        <summary class="room-summary" aria-label="部屋コードの詳細を開く">
+          <span class="label">部屋コード</span>
+          <span class="room-code" id="receiver-code-view">未入力</span>
+          <span class="mini-status wait" id="receiver-mini">未接続</span>
+        </summary>
+        <div class="room-body">
+          <div class="join-row">
+            <input id="join-code" type="text" inputmode="latin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例：K7M2QX" maxlength="6" aria-label="部屋コード" />
+            <button type="button" class="small-btn primary" id="join-btn">接続</button>
+            <button type="button" class="small-btn" id="leave-btn" hidden>切断</button>
+          </div>
+          <div class="conn-status wait" id="receiver-status">未接続</div>
+        </div>
+      </details>
+
+      <!-- Lamp -->
+      <div class="lamp" id="lamp" role="status" aria-live="polite">
+        <div class="state-word" id="lamp-word">消灯</div>
+        <div class="sub" id="lamp-sub"></div>
+        <div class="countdown" id="lamp-count"></div>
+      </div>
+
+      <!-- Sender controls -->
+      <div id="sender-controls">
+        <div class="controls">
+          <button type="button" class="cue-btn to-standby" id="cue-btn">STANDBY</button>
+          <button type="button" class="reset-btn" id="reset-btn" disabled>RESET</button>
+        </div>
+
+        <details class="settings">
+          <summary>自動リセット設定</summary>
+          <div class="settings-body">
+            <label for="autorest">GOのあと、自動で消灯するまでの時間</label>
+            <select id="autorest">
+              <option value="off">OFF（自動リセットしない）</option>
+              <option value="5">5秒</option>
+              <option value="10">10秒</option>
+              <option value="30">30秒</option>
+              <option value="60" selected>60秒</option>
+            </select>
+            <p class="settings-note">自動リセットが働くのはGOのときだけです。STANDBYは時間が過ぎても自動では消えません。</p>
+          </div>
+        </details>
+      </div>
+
+      <!-- Receiver controls -->
+      <div id="receiver-controls" hidden>
+        <p class="receiver-hint" id="receiver-hint">STANDBYが点いたら、ランプをタップすると「準備OK（ACK）」が送信側に伝わります。</p>
+      </div>
+
+      <p class="foot-note">通信は公開の無料中継サーバー経由でスマホ同士を直接つなぐ試作仕様です。本番の重要キューでは予備手段と併用してください。</p>
+    </main>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var PREFIX = 'cue-lamp-url-v1-';
+        var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        // ---------- state ----------
+        var role = 'sender';            // 'sender' | 'receiver'
+        var cueState = 'off';           // 'off' | 'standby' | 'go'
+        var ackReceived = false;        // sender side: receiver ACKed current STANDBY
+        var ackSent = false;            // receiver side: ACK sent for current STANDBY
+        var resetAt = null;             // epoch ms when GO auto-resets (null = none)
+        var autoResetSec = 60;          // sender setting; 'off' stored as 0
+        var autoTimer = null;           // sender auto-reset timeout id
+
+        // ---------- peer ----------
+        var peer = null;
+        var roomCode = '';
+        var conns = {};                 // sender: peerId -> conn
+        var connCount = 0;
+        var rConn = null;               // receiver: conn to sender
+        var rWanted = false;            // receiver: user wants to stay connected
+        var rRetryTimer = null;
+        var rPeerReady = false;
+
+        // ---------- elements ----------
+        function el(id) { return document.getElementById(id); }
+        var lamp = el('lamp'), lampWord = el('lamp-word'), lampSub = el('lamp-sub'), lampCount = el('lamp-count');
+        var cueBtn = el('cue-btn'), resetBtn = el('reset-btn');
+        var senderStatus = el('sender-status'), receiverStatus = el('receiver-status');
+        var senderMini = el('sender-mini'), receiverMini = el('receiver-mini'), receiverCodeView = el('receiver-code-view');
+
+        // ---------- helpers ----------
+        function genCode() {
+          var s = '';
+          for (var i = 0; i < 6; i++) s += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+          return s;
+        }
+        function setStatus(node, text, cls) {
+          node.textContent = text;
+          node.className = 'conn-status ' + cls;
+        }
+        function setMini(node, text, cls) {
+          node.textContent = text;
+          node.className = 'mini-status ' + cls;
+        }
+        // Keep the collapsed receiver bar's summary in sync with the connection.
+        function syncReceiverSummary() {
+          receiverCodeView.textContent = roomCode ? roomCode : '未入力';
+          if (rConn && rConn.open) setMini(receiverMini, '接続済み', 'ok');
+          else if (rWanted) setMini(receiverMini, '接続中…', 'wait');
+          else setMini(receiverMini, '未接続', 'wait');
+        }
+        function destroyPeer() {
+          if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+          conns = {}; connCount = 0; rConn = null; rPeerReady = false;
+          if (rRetryTimer) { clearTimeout(rRetryTimer); rRetryTimer = null; }
+        }
+        function requestWakeLock() {
+          if ('wakeLock' in navigator && cueState !== 'off') {
+            navigator.wakeLock.request('screen').catch(function () {});
+          }
+        }
+
+        // ---------- rendering ----------
+        function render() {
+          lamp.className = 'lamp' +
+            (cueState === 'standby' ? ' is-standby' : cueState === 'go' ? ' is-go' : '') +
+            (role === 'receiver' && cueState === 'standby' && !ackSent ? ' tappable' : '');
+
+          if (cueState === 'off') {
+            lampWord.textContent = '消灯';
+            lampSub.textContent = role === 'sender' ? 'STANDBY待機中' : '送信側の合図を待っています';
+          } else if (cueState === 'standby') {
+            lampWord.textContent = 'STANDBY';
+            if (role === 'sender') {
+              lampSub.textContent = ackReceived ? 'ACK済み ✓ 受信側 準備OK' : 'ACK待ち…（受信側の準備確認）';
+            } else {
+              lampSub.textContent = ackSent ? 'ACK送信済み ✓ 準備OKを伝えました' : 'ランプをタップして ACK（準備OK）';
+            }
+          } else {
+            lampWord.textContent = 'GO';
+            lampSub.textContent = '本番スタート';
+          }
+          renderCountdown();
+
+          // sender main button: one button, label = next action
+          if (cueState === 'off') {
+            cueBtn.disabled = false;
+            cueBtn.textContent = 'STANDBY';
+            cueBtn.className = 'cue-btn to-standby';
+          } else if (cueState === 'standby') {
+            cueBtn.disabled = false;
+            cueBtn.textContent = 'GO';
+            cueBtn.className = 'cue-btn to-go';
+          } else {
+            cueBtn.disabled = true;
+            cueBtn.textContent = 'GO 点灯中';
+            cueBtn.className = 'cue-btn to-go';
+          }
+          resetBtn.disabled = (cueState === 'off');
+        }
+        function renderCountdown() {
+          if (cueState === 'go' && resetAt) {
+            var remain = Math.max(0, Math.ceil((resetAt - Date.now()) / 1000));
+            lampCount.textContent = '自動リセットまで あと ' + remain + ' 秒';
+          } else {
+            lampCount.textContent = '';
+          }
+        }
+        setInterval(renderCountdown, 250);
+
+        // ---------- sender logic ----------
+        function broadcastState() {
+          var msg = { type: 'state', state: cueState, resetAt: resetAt };
+          for (var id in conns) {
+            if (conns[id] && conns[id].open) { try { conns[id].send(msg); } catch (e) {} }
+          }
+        }
+        function setCue(next) {
+          cueState = next;
+          ackReceived = false;
+          if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+          resetAt = null;
+          if (next === 'go' && autoResetSec > 0) {
+            resetAt = Date.now() + autoResetSec * 1000;
+            autoTimer = setTimeout(function () { setCue('off'); }, autoResetSec * 1000);
+          }
+          broadcastState();
+          render();
+          requestWakeLock();
+        }
+        function updateSenderStatus() {
+          if (!peer || peer.destroyed) {
+            setStatus(senderStatus, '中継サーバーに接続中…', 'wait');
+            setMini(senderMini, '接続中…', 'wait');
+            return;
+          }
+          if (connCount > 0) {
+            setStatus(senderStatus, '接続済み：受信側 ' + connCount + ' 台', 'ok');
+            setMini(senderMini, '受信側 ' + connCount + '台 接続中', 'ok');
+          } else {
+            setStatus(senderStatus, '部屋は開いています。受信側の接続を待っています', 'wait');
+            setMini(senderMini, '受信側の接続待ち', 'wait');
+          }
+        }
+        function startSender(code, attempt) {
+          destroyPeer();
+          roomCode = code;
+          el('room-code').textContent = code;
+          try { history.replaceState(null, '', '#room=' + code); } catch (e) {}
+          setStatus(senderStatus, '中継サーバーに接続中…', 'wait');
+          if (typeof Peer === 'undefined') {
+            setStatus(senderStatus, '通信ライブラリを読み込めませんでした。ページを再読み込みしてください', 'err');
+            setMini(senderMini, '接続エラー', 'err');
+            return;
+          }
+          peer = new Peer(PREFIX + code);
+          peer.on('open', function () { updateSenderStatus(); });
+          peer.on('connection', function (c) {
+            c.on('open', function () {
+              conns[c.peer] = c; connCount++;
+              try { c.send({ type: 'state', state: cueState, resetAt: resetAt }); } catch (e) {}
+              updateSenderStatus();
+            });
+            c.on('data', function (data) {
+              if (data && data.type === 'ack' && cueState === 'standby') {
+                ackReceived = true; render();
+              }
+            });
+            c.on('close', function () {
+              if (conns[c.peer]) { delete conns[c.peer]; connCount--; }
+              updateSenderStatus();
+            });
+            c.on('error', function () {});
+          });
+          peer.on('disconnected', function () { try { peer.reconnect(); } catch (e) {} });
+          peer.on('error', function (err) {
+            if (err.type === 'unavailable-id' && (attempt || 0) < 5) {
+              startSender(genCode(), (attempt || 0) + 1);
+            } else if (err.type === 'network' || err.type === 'server-error') {
+              setStatus(senderStatus, '中継サーバーに接続できません。通信環境を確認してください', 'err');
+              setMini(senderMini, '接続エラー', 'err');
+            }
+          });
+          updateSenderStatus();
+        }
+
+        // ---------- receiver logic ----------
+        function applyRemoteState(data) {
+          cueState = data.state;
+          resetAt = data.resetAt || null;
+          if (cueState !== 'standby') { ackSent = false; }
+          if (cueState === 'standby' && data.state !== 'standby') { ackSent = false; }
+          render();
+          requestWakeLock();
+        }
+        function scheduleRetry() {
+          if (!rWanted || rRetryTimer) return;
+          rRetryTimer = setTimeout(function () { rRetryTimer = null; tryConnect(); }, 4000);
+        }
+        function tryConnect() {
+          if (!rWanted) return;
+          if (!peer || peer.destroyed || !rPeerReady) { startReceiverPeer(); return; }
+          if (rConn && rConn.open) return;
+          setStatus(receiverStatus, '送信側に接続中…', 'wait');
+          var c = peer.connect(PREFIX + roomCode, { reliable: true });
+          rConn = c;
+          c.on('open', function () {
+            setStatus(receiverStatus, '接続済み：送信側とつながっています', 'ok');
+            el('leave-btn').hidden = false;
+            syncReceiverSummary();
+            el('roombar-receiver').open = false; // collapse: only the room code stays visible
+          });
+          c.on('data', function (data) {
+            if (data && data.type === 'state') applyRemoteState(data);
+          });
+          c.on('close', function () {
+            rConn = null;
+            syncReceiverSummary();
+            if (rWanted) { setStatus(receiverStatus, '切断されました。再接続を試みています…', 'err'); setMini(receiverMini, '再接続中…', 'err'); scheduleRetry(); }
+          });
+          c.on('iceStateChanged', function (s) {
+            if ((s === 'disconnected' || s === 'closed') && rWanted) {
+              setStatus(receiverStatus, '切断されました。再接続を試みています…', 'err');
+              scheduleRetry();
+            }
+          });
+        }
+        function startReceiverPeer() {
+          if (typeof Peer === 'undefined') {
+            setStatus(receiverStatus, '通信ライブラリを読み込めませんでした。ページを再読み込みしてください', 'err');
+            return;
+          }
+          if (peer && !peer.destroyed) { try { peer.destroy(); } catch (e) {} }
+          rPeerReady = false;
+          peer = new Peer();
+          peer.on('open', function () { rPeerReady = true; tryConnect(); });
+          peer.on('disconnected', function () { try { peer.reconnect(); } catch (e) {} });
+          peer.on('error', function (err) {
+            if (err.type === 'peer-unavailable') {
+              setStatus(receiverStatus, '送信側が見つかりません（部屋が開いていないか、コード違い）。再試行中…', 'err');
+              setMini(receiverMini, '送信側が見つかりません', 'err');
+              scheduleRetry();
+            } else if (err.type === 'network' || err.type === 'server-error') {
+              setStatus(receiverStatus, '中継サーバーに接続できません。通信環境を確認してください', 'err');
+              scheduleRetry();
+            }
+          });
+        }
+        function joinRoom(code) {
+          roomCode = code;
+          rWanted = true;
+          el('join-code').value = code;
+          setStatus(receiverStatus, '接続中…', 'wait');
+          syncReceiverSummary();
+          startReceiverPeer();
+        }
+        function leaveRoom() {
+          rWanted = false;
+          if (rRetryTimer) { clearTimeout(rRetryTimer); rRetryTimer = null; }
+          destroyPeer();
+          el('leave-btn').hidden = true;
+          setStatus(receiverStatus, '未接続', 'wait');
+          roomCode = '';
+          syncReceiverSummary();
+          el('roombar-receiver').open = true;
+          cueState = 'off'; resetAt = null; ackSent = false;
+          render();
+        }
+
+        // ---------- role switching ----------
+        function setRole(next) {
+          if (next === role && peer) return;
+          role = next;
+          el('role-sender').setAttribute('aria-pressed', role === 'sender' ? 'true' : 'false');
+          el('role-receiver').setAttribute('aria-pressed', role === 'receiver' ? 'true' : 'false');
+          el('roombar-sender').hidden = role !== 'sender';
+          el('sender-controls').hidden = role !== 'sender';
+          el('roombar-receiver').hidden = role !== 'receiver';
+          el('receiver-controls').hidden = role !== 'receiver';
+          if (role === 'sender') {
+            rWanted = false;
+            cueState = 'off'; resetAt = null; ackReceived = false;
+            startSender(genCode(), 0);
+          } else {
+            if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+            destroyPeer();
+            cueState = 'off'; resetAt = null; ackSent = false;
+            setStatus(receiverStatus, '未接続', 'wait');
+            el('leave-btn').hidden = true;
+            roomCode = '';
+            syncReceiverSummary();
+            el('roombar-receiver').open = true;
+          }
+          render();
+        }
+        el('role-sender').addEventListener('click', function () { setRole('sender'); });
+        el('role-receiver').addEventListener('click', function () { setRole('receiver'); });
+
+        // ---------- sender controls ----------
+        cueBtn.addEventListener('click', function () {
+          if (cueState === 'off') setCue('standby');
+          else if (cueState === 'standby') setCue('go');
+        });
+        resetBtn.addEventListener('click', function () { if (cueState !== 'off') setCue('off'); });
+        el('autorest').addEventListener('change', function () {
+          var v = this.value;
+          autoResetSec = (v === 'off') ? 0 : parseInt(v, 10);
+          if (cueState === 'go') {
+            if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+            resetAt = null;
+            if (autoResetSec > 0) {
+              resetAt = Date.now() + autoResetSec * 1000;
+              autoTimer = setTimeout(function () { setCue('off'); }, autoResetSec * 1000);
+            }
+            broadcastState();
+            render();
+          }
+        });
+        el('new-room').addEventListener('click', function () {
+          setCue('off');
+          startSender(genCode(), 0);
+        });
+        el('copy-code').addEventListener('click', function () {
+          var btn = this;
+          function done() {
+            btn.textContent = 'コピーしました';
+            setTimeout(function () { btn.textContent = 'コードをコピー'; }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(roomCode).then(done, done);
+          } else {
+            var ta = document.createElement('textarea');
+            ta.value = roomCode; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta); done();
+          }
+        });
+
+        el('copy-suffix').addEventListener('click', function () {
+          var btn = this;
+          function done() {
+            btn.textContent = 'コピーしました';
+            setTimeout(function () { btn.textContent = 'リンク末尾をコピー'; }, 1600);
+          }
+          var suffix = '#room=' + roomCode;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(suffix).then(done, done);
+          } else {
+            var ta = document.createElement('textarea');
+            ta.value = suffix; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta); done();
+          }
+        });
+
+        // ---------- receiver controls ----------
+        el('join-btn').addEventListener('click', function () {
+          var code = el('join-code').value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+          if (code.length < 4) { setStatus(receiverStatus, '部屋コードを入力してください', 'err'); return; }
+          leaveRoomSilent();
+          joinRoom(code);
+        });
+        function leaveRoomSilent() {
+          rWanted = false;
+          if (rRetryTimer) { clearTimeout(rRetryTimer); rRetryTimer = null; }
+          destroyPeer();
+        }
+        el('leave-btn').addEventListener('click', leaveRoom);
+        lamp.addEventListener('click', function () {
+          if (role !== 'receiver') return;
+          if (cueState === 'standby' && !ackSent && rConn && rConn.open) {
+            try { rConn.send({ type: 'ack' }); ackSent = true; render(); } catch (e) {}
+          }
+        });
+
+        // ---------- init ----------
+        var hashCode = '';
+        try {
+          var m = /room=([A-Za-z0-9]+)/.exec(location.hash || '');
+          if (m) hashCode = m[1].toUpperCase();
+        } catch (e) {}
+
+        render();
+        if (hashCode) {
+          // Opened from an invite link: start as receiver and auto-join.
+          role = 'receiver';
+          el('role-sender').setAttribute('aria-pressed', 'false');
+          el('role-receiver').setAttribute('aria-pressed', 'true');
+          el('roombar-sender').hidden = true;
+          el('sender-controls').hidden = true;
+          el('roombar-receiver').hidden = false;
+          el('receiver-controls').hidden = false;
+          render();
+          joinRoom(hashCode);
+        } else {
+          startSender(genCode(), 0);
+        }
+      })();
+    </script>
+  </body>
+</html>
