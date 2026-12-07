@@ -474,7 +474,27 @@
             lampCount.textContent = '';
           }
         }
-        setInterval(renderCountdown, 250);
+        // Auto-reset enforcement: resetAt (the deadline) is the source of truth,
+        // not the arrival of a follow-up message. The receiver turns itself off
+        // when the deadline passes even if the sender's 'off' message is lost,
+        // and the sender re-checks here too because a lone setTimeout can be
+        // throttled or suspended while the screen is off / page is backgrounded.
+        function checkAutoReset() {
+          if (cueState !== 'go' || !resetAt) return;
+          if (Date.now() < resetAt) return;
+          if (role === 'sender') {
+            setCue('off');
+          } else {
+            cueState = 'off';
+            resetAt = null;
+            ackSent = false;
+            render();
+          }
+        }
+        setInterval(function () { renderCountdown(); checkAutoReset(); }, 250);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) checkAutoReset();
+        });
 
         // ---------- sender logic ----------
         function broadcastState() {
@@ -557,9 +577,11 @@
           cueState = data.state;
           resetAt = data.resetAt || null;
           if (cueState !== 'standby') { ackSent = false; }
-          if (cueState === 'standby' && data.state !== 'standby') { ackSent = false; }
           render();
           requestWakeLock();
+          // A GO whose deadline is already past (e.g. resent on reconnect
+          // while the sender was suspended) must turn off immediately.
+          checkAutoReset();
         }
         function scheduleRetry() {
           if (!rWanted || rRetryTimer) return;
