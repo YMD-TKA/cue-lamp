@@ -163,11 +163,13 @@
         transition: background-color .15s ease;
       }
       .lamp .state-word {
-        font-size: clamp(3.2rem, 17vw, 5.6rem);
+        font-size: clamp(2.6rem, 13.5vw, 5.2rem);
         font-weight: 900;
-        letter-spacing: .06em;
+        letter-spacing: .04em;
         line-height: 1.05;
         color: #565a64;
+        max-width: 100%;
+        white-space: nowrap;
       }
       .lamp .sub {
         font-size: 1.02rem;
@@ -182,6 +184,31 @@
         color: #ffd166;
         min-height: 1.4em;
         font-variant-numeric: tabular-nums;
+      }
+      /* ---------- ACK badge (standby only): quiet, but waiting vs received still differ by color ---------- */
+      .lamp .ack {
+        font-size: 1.08rem;
+        font-weight: 800;
+        letter-spacing: .03em;
+        line-height: 1.3;
+        padding: 7px 16px;
+        border-radius: 999px;
+        max-width: 100%;
+      }
+      .lamp .ack.wait {
+        background: rgba(0, 0, 0, .30);
+        color: #ffd166;
+        border: 2px solid rgba(255, 209, 102, .8);
+      }
+      .lamp .ack.tap {
+        background: rgba(255, 255, 255, .92);
+        color: #c00018;
+        border: 2px solid #ffffff;
+      }
+      .lamp .ack.ok {
+        background: #ffffff;
+        color: #0a7a2e;
+        border: 2px solid #ffffff;
       }
       .lamp.is-standby { background: #e60012; box-shadow: 0 0 56px rgba(255, 30, 50, .55), inset 0 0 44px rgba(255, 255, 255, .14); }
       .lamp.is-standby .state-word { color: #ffffff; text-shadow: 0 2px 14px rgba(70, 0, 10, .45); animation: blink 1s steps(2, start) infinite; }
@@ -329,6 +356,7 @@
       <div class="lamp" id="lamp" role="status" aria-live="polite">
         <div class="state-word" id="lamp-word">消灯</div>
         <div class="sub" id="lamp-sub"></div>
+        <div class="ack" id="lamp-ack" hidden></div>
         <div class="countdown" id="lamp-count"></div>
       </div>
 
@@ -391,7 +419,7 @@
 
         // ---------- elements ----------
         function el(id) { return document.getElementById(id); }
-        var lamp = el('lamp'), lampWord = el('lamp-word'), lampSub = el('lamp-sub'), lampCount = el('lamp-count');
+        var lamp = el('lamp'), lampWord = el('lamp-word'), lampSub = el('lamp-sub'), lampAck = el('lamp-ack'), lampCount = el('lamp-count');
         var cueBtn = el('cue-btn'), resetBtn = el('reset-btn');
         var senderStatus = el('sender-status'), receiverStatus = el('receiver-status');
         var senderMini = el('sender-mini'), receiverMini = el('receiver-mini'), receiverCodeView = el('receiver-code-view');
@@ -434,15 +462,36 @@
             (cueState === 'standby' ? ' is-standby' : cueState === 'go' ? ' is-go' : '') +
             (role === 'receiver' && cueState === 'standby' && !ackSent ? ' tappable' : '');
 
+          // ACK badge: shown only during STANDBY. Waiting = dark pill with an
+          // amber outline; received/sent = solid white pill with green text.
+          // No animation: the color difference alone tells the two apart.
+          lampAck.hidden = true;
+          lampAck.className = 'ack';
+          lampAck.textContent = '';
+
           if (cueState === 'off') {
             lampWord.textContent = '消灯';
             lampSub.textContent = role === 'sender' ? 'STANDBY待機中' : '送信側の合図を待っています';
           } else if (cueState === 'standby') {
             lampWord.textContent = 'STANDBY';
+            lampSub.textContent = '';
+            lampAck.hidden = false;
             if (role === 'sender') {
-              lampSub.textContent = ackReceived ? 'ACK済み ✓ 受信側 準備OK' : 'ACK待ち…（受信側の準備確認）';
+              if (ackReceived) {
+                lampAck.className = 'ack ok';
+                lampAck.textContent = '✓ ACK済み　受信側 準備OK';
+              } else {
+                lampAck.className = 'ack wait';
+                lampAck.textContent = 'ACK 待ち…';
+              }
             } else {
-              lampSub.textContent = ackSent ? 'ACK送信済み ✓ 準備OKを伝えました' : 'ランプをタップして ACK（準備OK）';
+              if (ackSent) {
+                lampAck.className = 'ack ok';
+                lampAck.textContent = '✓ ACK送信済み　準備OK';
+              } else {
+                lampAck.className = 'ack tap';
+                lampAck.textContent = 'タップで ACK（準備OK）';
+              }
             }
           } else {
             lampWord.textContent = 'GO';
